@@ -1,0 +1,88 @@
+<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Naruto Game 5.0 — Трите мисии</title><style>
+*{box-sizing:border-box}body{margin:0;background:#111b20;color:#fff;font-family:system-ui,Arial;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100dvh}#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.chip{background:#101820e8;border:1px solid #ffffff42;border-radius:10px;padding:7px 10px;font-size:12px}#mission{position:absolute;top:66px;left:8px;background:#17242beF;padding:9px 12px;border-radius:10px;font-size:13px;max-width:70%}#buttons{position:absolute;right:12px;bottom:15px;display:flex;flex-direction:column;gap:8px}button{border:1px solid #ffffff55;border-radius:12px;background:#d97728;color:white;padding:11px 13px;font-weight:800;font-size:13px;touch-action:manipulation}#move{position:absolute;bottom:15px;left:14px;width:132px;height:132px;border-radius:50%;border:2px solid #ffffff80;background:#ffffff20}#knob{position:absolute;left:40px;top:40px;width:48px;height:48px;border-radius:50%;background:#ffffffb8}#talk{display:none;position:absolute;left:5%;right:5%;bottom:160px;background:#111d25f5;border:1px solid #ffffff70;border-radius:14px;padding:13px;line-height:1.35}#talk b{display:block;color:#ffd27c;margin-bottom:5px}#talk button{margin-top:8px}#start{position:absolute;inset:0;background:#0d171beF;display:grid;place-items:center;padding:20px;z-index:5;text-align:center}#start section{max-width:480px;background:#23343a;border:1px solid #ffffff44;border-radius:18px;padding:22px}#start h1{margin:0 0 8px}#start p{line-height:1.45;color:#e0e9e9}#start button{font-size:16px;padding:14px 22px}
+</style></head><body><canvas id="cv"></canvas><div id="hud"><div class="chip"><b>NARUTO</b> · Глава 1</div><div class="chip" id="money">Рьо: 120</div><div class="chip" id="inv">Инвентар: празен</div><div class="chip" id="mapstate">Карта: отворена</div></div><div id="mission">Мисия 3: Пътят към Ичираку<br>Разпитай жителите и намери рамен ресторанта.</div><div id="move"><div id="knob"></div></div><div id="buttons"><button id="clone">影 КЛОНИНГ JUTSU</button><button id="inventory">ИНВЕНТАР</button><button id="mapbtn">КАРТА</button><button id="interact">ГОВОРИ / ДЕЙСТВАЙ</button></div><div id="talk"><b id="who"></b><span id="words"></span><br><button id="continue">ПРОДЪЛЖИ</button></div><div id="start"><section><h1>Naruto Game 5.0</h1><p><b>Трите мисии — едно приключение</b></p><p>Мисия 1: разпитай жителите и намери временен дом. Мисия 2: срещни учителя, вземи свитъка, научи Clone Jutsu и поспи. Когато излезеш, вече ще е вечер. Мисия 3: разпитай жителите и посети ресторанта Ичираку.</p><p>Влизането в дома и ресторанта вече е възможно. Вътре има предмети и отделни действия. Клонингите изчезват след пет секунди.</p><button id="begin">ЗАПОЧНИ ПРИКЛЮЧЕНИЕТО</button></section></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let W=960,H=640,s=1;function resize(){let d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;s=Math.min(cv.width/W,cv.height/H);ctx.setTransform(s,0,0,s,(cv.width-W*s)/2,(cv.height-H*s)/2)}addEventListener('resize',resize);resize();
+let started=false,dialog=false,mapOn=true,inventoryOn=false,clones=false,cloneTimer=null,cloneUntil=0,visited=new Set(),ordered=false,coins=120,joy={x:0,y:0},active=false;
+let mission=1,scene='outside',teacherDone=false,scrollTaken=false,isEvening=false,slept=false;
+const player={x:480,y:500,speed:2.7};const npcs=[{id:'old',x:230,y:300,name:'Възрастен жител',text:'Ичираку ли търсиш? Върви на изток по главната улица. Там ще видиш малък ресторант с червена завеса.'},{id:'kid',x:500,y:190,name:'Малък жител',text:'Раменът на Ичираку е най-вкусният! Моят любим е с мисо. Ресторантът е близо до моста.'},{id:'guard',x:760,y:390,name:'Чунин',text:'Наруто! Ако търсиш Ичираку, следвай улицата на север. Не забравяй да поздравиш Теучи!'}];
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}function text(t,x,y,size=16,c='#fff'){ctx.fillStyle=c;ctx.font=`bold ${size}px system-ui`;ctx.textAlign='center';ctx.fillText(t,x,y)}function person(x,y,color='#e7b58b',shirt='#e3a23d'){rect(x-11,y-1,22,24,shirt);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y-12,11,0,Math.PI*2);ctx.fill();rect(x-12,y-17,24,5,'#39444d')}
+function draw(){rect(0,0,W,H,isEvening?'#35465d':'#79a96c'); // grass
+// streets
+rect(0,270,W,112,'#c7ae83');rect(420,0,115,H,'#c7ae83');rect(0,520,W,75,'#c7ae83');
+// path markings
+ctx.strokeStyle='#e6d3ad';ctx.lineWidth=3;ctx.setLineDash([18,16]);ctx.beginPath();ctx.moveTo(0,326);ctx.lineTo(960,326);ctx.moveTo(477,0);ctx.lineTo(477,640);ctx.stroke();ctx.setLineDash([]);
+for(let i=0;i<9;i++){let x=35+i*110;tree(x,85+(i%2)*35);tree(x,570-(i%2)*20)}
+// buildings
+building(70,120,150,105,'РАБОТИЛНИЦА','#a75b3e');building(650,90,190,120,'ДОМ','#b88b55');building(690,450,190,130,'ИЧИРАКУ РАМЕН','#a84435');
+// bridge and pond
+rect(70,420,220,70,'#4d9fb5');rect(90,438,180,34,'#8dc6d0');rect(130,405,12,100,'#875e3c');rect(220,405,12,100,'#875e3c');
+for(const n of npcs){person(n.x,n.y,'#e6c19a',n.id==='guard'?'#415d80':'#698a55');text(n.name,n.x,n.y+42,11,'#172a25')}
+// restaurant curtain and entrance
+rect(720,520,55,60,'#4c3025');rect(700,440,170,16,'#f1d6a2');text('一楽',785,475,23,'#fff2c9');text('ИЧИРАКУ',785,463,12,'#fff');
+person(player.x,player.y,'#f0c49a','#ef8b27');text('НАРУТО',player.x,player.y+42,11,'#172a25');if(clones){person(player.x-36,player.y+5,'#f0c49a','#ef8b27');person(player.x+36,player.y+5,'#f0c49a','#ef8b27');text('БУНШИН!',player.x,player.y-48,14,'#fff4a8');text('Остават '+Math.max(0,Math.ceil((cloneUntil-Date.now())/1000))+' сек.',player.x,player.y-65,11,'#fff4a8')}
+if(mapOn){rect(790,12,155,100,'#102027d9');ctx.strokeStyle='#f4e3b4';ctx.strokeRect(800,22,135,80);rect(860,22,9,80,'#c7ae83');rect(800,57,135,10,'#c7ae83');rect(880,78,25,18,'#b84c39');ctx.fillStyle='#ffdc70';ctx.beginPath();ctx.arc(800+player.x/960*135,22+player.y/640*80,4,0,7);ctx.fill();text('КАРТА',867,14,10)}
+if(inventoryOn){rect(300,170,360,240,'#111d25ed');text('ИНВЕНТАР',480,205,20);text('• Свитък за тренировка',480,250,15);text('• Пари: '+coins+' рьо',480,285,15);text(ordered?'• Рамен: поръчан ✓':'• Рамен: още не е поръчан',480,320,15);text('Натисни ИНВЕНТАР за затваряне',480,375,12,'#ffdf9a')}
+if(scene!=='outside'){
+ rect(0,0,W,H,'#594637');rect(25,25,910,590,'#b88b67');
+ // дървен под и стени
+ for(let y=430;y<615;y+=28){ctx.strokeStyle='#8e6549';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(25,y);ctx.lineTo(935,y);ctx.stroke()}
+ rect(70,55,820,12,'#704a35');rect(70,55,12,390,'#704a35');rect(878,55,12,390,'#704a35');
+ if(scene==='house'){
+  text('ВРЕМЕННИЯТ ДОМ НА НАРУТО',480,95,23,'#fff1d5');
+  // легло
+  rect(135,300,245,125,'#654936');rect(145,310,225,95,'#d9d0bf');rect(150,315,75,55,'#f4e8d3');text('ЛЕГЛО',255,448,16,'#fff');text('ЛЕГНИ И ПОСПИ',255,470,13,'#fff1b8');
+  // учител и свитък
+  person(600,300,'#e7c19d','#496d8a');text('УЧИТЕЛ',600,345,13,'#fff');rect(735,255,95,42,'#e9d8a8');text('СВИТЪК',782,282,14,'#503a27');
+  rect(410,550,140,45,'#704a35');text('ИЗХОД',480,580,14,'#fff');
+  if(teacherDone)text('Урокът е проведен ✓',600,380,13,'#fff1b8');
+  if(scrollTaken)text('Свитъкът е взет ✓',782,320,12,'#fff1b8');
+ }else{
+  text('ИЧИРАКУ РАМЕН — ВЪТРЕ',480,95,23,'#fff1d5');
+  rect(160,240,640,100,'#704a35');rect(180,255,600,70,'#d9b77b');
+  for(let x=240;x<=720;x+=120){rect(x-28,350,56,90,'#68452f');}
+  text('МЯСТО ЗА РАМЕН',480,290,18,'#503a27');
+  text('ИЗХОД',480,580,14,'#fff');
+ }
+ person(player.x,player.y,'#f0c49a','#ef8b27');text('НАРУТО',player.x,player.y+42,11,'#172a25');
+} 
+}
+function tree(x,y){ctx.fillStyle='#69472d';ctx.fillRect(x-6,y,12,22);ctx.fillStyle='#2d7048';ctx.beginPath();ctx.arc(x,y-8,25,0,7);ctx.fill();ctx.fillStyle='#438b54';ctx.beginPath();ctx.arc(x-10,y-17,14,0,7);ctx.fill()}
+function building(x,y,w,h,name,color){rect(x,y,w,h,color);ctx.fillStyle='#754333';ctx.beginPath();ctx.moveTo(x-12,y+5);ctx.lineTo(x+w/2,y-42);ctx.lineTo(x+w+12,y+5);ctx.fill();rect(x+w/2-18,y+h-48,36,48,'#553b2d');text(name,x+w/2,y+h-8,12,'#fff2d6')}
+function say(who,words,after){dialog=true;document.getElementById('who').textContent=who;document.getElementById('words').textContent=words;document.getElementById('talk').style.display='block';document.getElementById('continue').onclick=()=>{document.getElementById('talk').style.display='none';dialog=false;if(after)after()}}
+function updateHud(){
+ document.getElementById('money').textContent='Рьо: '+coins;
+ document.getElementById('inv').textContent='Инвентар: '+(scrollTaken?'свитък':'празен')+(ordered?' · рамен':'');
+ document.getElementById('mission').innerHTML=mission===1?'Мисия 1: Намери временен дом<br>'+visited.size+'/3 жители разпитани':mission===2?'Мисия 2: Урокът по клониране<br>'+(teacherDone?'Урокът е минат':'Намери учителя и свитъка') : 'Мисия 3: Пътят към Ичираку<br>'+visited.size+'/3 жители разпитани · '+(isEvening?'Вечер в Коноха':'намери ресторанта');
+}
+
+function interact(){
+ if(!started||dialog||inventoryOn)return;
+ if(scene==='house'){
+  if(Math.hypot(player.x-600,player.y-300)<105){
+   if(!teacherDone){teacherDone=true;say('Учителят','Днес ще научим Буншин но джуцу. Наблюдавай внимателно, Наруто!',()=>{updateHud();say('Наруто','Разбрах! Ще опитам техниката.')});}
+   else say('Учителят','Спомни си урока и използвай бутона Clone Jutsu.');return;
+  }
+  if(Math.hypot(player.x-782,player.y-275)<100){if(!scrollTaken){scrollTaken=true;say('Наруто','Това е свитъкът за тренировката! Взех го.');updateHud()}else say('Наруто','Вече взех свитъка.');return;}
+  if(Math.hypot(player.x-255,player.y-365)<125){if(teacherDone&&scrollTaken){mission=3;isEvening=true;slept=true;scene='outside';player.x=480;player.y=500;visited.clear();updateHud();say('Наруто','Поспах си добре. Навън вече е вечер! Време е да намеря Ичираку.')}else say('Наруто','Първо трябва да говоря с учителя и да взема свитъка.');return;}
+  if(Math.hypot(player.x-480,player.y-570)<100){scene='outside';player.x=745;player.y=190;say('Наруто','Излизам навън.');return;}
+  say('Наруто','Разгледай стаята. Приближи се до учителя, свитъка или леглото.');return;
+ }
+ if(scene==='restaurant'){
+  if(Math.hypot(player.x-480,player.y-570)<110){scene='outside';player.x=785;player.y=520;say('Наруто','Излизам от Ичираку.');return;}
+  if(!ordered){say('Теучи','Добре дошъл в Ичираку! Една купа рамен струва 20 рьо.','',()=>{});say('Наруто','Една голяма купа рамен, моля!',()=>{if(coins>=20){coins-=20;ordered=true;updateHud();say('Теучи','Заповядай! Наслади се, Наруто.',()=>say('Наруто','Ммм! Това е най-добрият рамен! Мисията е изпълнена!'))}else say('Наруто','Нямам достатъчно рьо.')});}else say('Теучи','Добре дошъл отново, Наруто!');return;
+ }
+ let nearest=null,dist=1e9;for(const n of npcs){const d=Math.hypot(player.x-n.x,player.y-n.y);if(d<dist){dist=d;nearest=n}}
+ if(mission===1||mission===3){
+  const houseDist=Math.hypot(player.x-745,player.y-162),restDist=Math.hypot(player.x-785,player.y-520);
+  if(mission===1&&houseDist<125){if(visited.size<3){say('Наруто','Още трябва да разпитам тримата жители, преди да се настаня.');return;}scene='house';mission=2;player.x=480;player.y=500;updateHud();say('Наруто','Намерих си временен дом! Вътре има стая и учител.');return;}
+  if(mission===3&&restDist<145){if(visited.size<3){say('Теучи','Здравей, Наруто! Разпитай и тримата жители, после се върни.');return;}scene='restaurant';player.x=480;player.y=500;say('Теучи','Добре дошъл в Ичираку! Влизай, Наруто.');return;}
+  if(nearest&&dist<112){if(visited.has(nearest.id)){say(nearest.name,'Вече ти казах всичко, което знам. Успех, Наруто!');return;}visited.add(nearest.id);updateHud();say(nearest.name,nearest.text,()=>{updateHud();if(visited.size===3)say('Наруто',mission===1?'Разпитах всички! Сега мога да отида до къщата.':'Разпитах всички! Сега мога да вляза в Ичираку!')});return;}
+ }
+ say('Наруто','Приближи се до жител, дома или ресторанта и натисни „ГОВОРИ / ДЕЙСТВАЙ“.');
+}
+
+function frame(){if(started&&!dialog&&!inventoryOn){let dx=joy.x,dy=joy.y,m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}player.x=Math.max(22,Math.min(938,player.x+dx*player.speed));player.y=Math.max(50,Math.min(615,player.y+dy*player.speed))}draw();requestAnimationFrame(frame)}frame();
+document.getElementById('begin').onclick=()=>{started=true;document.getElementById('start').style.display='none';updateHud();say('Наруто','Започвам отначало! Първо ще разпитам жителите и ще намеря временен дом.')};document.getElementById('interact').onclick=interact;document.getElementById('clone').onclick=()=>{if(!started||dialog)return;if(clones)return;clones=true;cloneUntil=Date.now()+5000;if(cloneTimer)clearTimeout(cloneTimer);cloneTimer=setTimeout(()=>{clones=false;cloneTimer=null;},5000);say('Наруто','Буншин но джуцу! Клонингите ще останат за пет секунди и после ще изчезнат.');};document.getElementById('inventory').onclick=()=>{if(!started)return;inventoryOn=!inventoryOn;document.getElementById('inventory').textContent=inventoryOn?'ЗАТВОРИ ИНВЕНТАР':'ИНВЕНТАР'};document.getElementById('mapbtn').onclick=()=>{if(!started)return;mapOn=!mapOn;document.getElementById('mapbtn').textContent=mapOn?'СКРИЙ КАРТА':'КАРТА'};
+const pad=document.getElementById('move'),knob=document.getElementById('knob');function move(e){let r=pad.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width*.34),dy=(e.clientY-r.top-r.height/2)/(r.height*.34),m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}joy={x:dx,y:dy};knob.style.transform=`translate(${dx*38}px,${dy*38}px)`}pad.onpointerdown=e=>{active=true;pad.setPointerCapture(e.pointerId);move(e)};pad.onpointermove=e=>{if(active)move(e)};function stop(){active=false;joy={x:0,y:0};knob.style.transform=''}pad.onpointerup=stop;pad.onpointercancel=stop;addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='w')joy.y=-1;if(e.key==='ArrowDown'||e.key==='s')joy.y=1;if(e.key==='ArrowLeft'||e.key==='a')joy.x=-1;if(e.key==='ArrowRight'||e.key==='d')joy.x=1;if(e.key===' '){e.preventDefault();interact()}});addEventListener('keyup',()=>joy={x:0,y:0});updateHud();
+</script></body></html>
